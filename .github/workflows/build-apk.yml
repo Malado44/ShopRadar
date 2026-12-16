@@ -1,0 +1,48 @@
+
+name: Build ShopRadar APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ShopRadar-Android-Projekt.zip'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unpack ShopRadar project
+        run: |
+          test -f ShopRadar-Android-Projekt.zip || { echo 'ShopRadar-Android-Projekt.zip is missing from the repository root.'; exit 1; }
+          mkdir -p project
+          unzip -q ShopRadar-Android-Projekt.zip -d project
+          if [ -f project/ShopRadar/settings.gradle.kts ]; then
+            mv project/ShopRadar/* project/ 2>/dev/null || true
+            mv project/ShopRadar/.[!.]* project/ 2>/dev/null || true
+            rmdir project/ShopRadar 2>/dev/null || true
+          fi
+          test -f project/settings.gradle.kts || { echo 'settings.gradle.kts was not found at the project root inside the ZIP.'; find project -maxdepth 3 -type f | sort | head -200; exit 1; }
+
+      - name: Build debug APK
+        run: gradle -p project --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopRadar-debug-apk
+          path: project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
